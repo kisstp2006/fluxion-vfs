@@ -11,12 +11,12 @@
             .hash = "fluxion_text-0.2.1-cIhfipu2AgCEptW3M1bZpWSOuwKLB2s5WzCyOwE6GGZQ",
         },
         .fluxion_data = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-data#1dc614916e95c2c8c3b34f9d3671c3e82f81534a",
-            .hash = "fluxion_data-0.2.0-kueVIjtbAQCEsn3LPwBG7iAiOXoo1jpdwkcIdKTYzx3t",
+            .url = "git+https://github.com/kisstp2006/fluxion-data#99a8a506629818ee68bdfafd1345cb3b99845f0c",
+            .hash = "fluxion_data-0.2.1-kueVIjtbAQBswrRaBsFRN0q4KfxFafWNodBq-ceObEJW",
         },
         .fluxion_jobs = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-jobs#b1121bc8bc7a283088f3374ff7a66d01f07a837d",
-            .hash = "fluxion_jobs-0.2.0-FBQYG4vWAAA_SDOyQJp4fg-H43OBeG3lsOXgfUP6mJa7",
+            .url = "git+https://github.com/kisstp2006/fluxion-jobs#999556cc9a027eb4fce6deb443298f71370e2794",
+            .hash = "fluxion_jobs-0.2.1-FBQYG4vWAABhQLB0feewuO0gKR8rJGSxKTIaRjJng9YM",
         },
     },
     .paths = .{
