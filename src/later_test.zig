@@ -22,11 +22,20 @@ const io = testing.io;
 const gpa = testing.allocator;
 const one_mb: Io.Limit = .limited(1 << 20);
 
+/// `unit` written `times` over, for the tests that need a long text.
+inline fn repeated(comptime unit: []const u8, comptime times: usize) *const [unit.len * times]u8 {
+    comptime {
+        var out: [unit.len * times]u8 = undefined;
+        for (0..times) |i| @memcpy(out[i * unit.len ..][0..unit.len], unit);
+        const done = out;
+        return &done;
+    }
+}
 /// Text that deflates well.
-const compressible = "the same sentence over and over. " ** 40;
+const compressible = repeated("the same sentence over and over. ", 40);
 
 fn put(dir: Io.Dir, path: []const u8, bytes: []const u8) !void {
-    if (std.mem.lastIndexOfScalar(u8, path, '/')) |cut| {
+    if (std.mem.findScalarLast(u8, path, '/')) |cut| {
         dir.createDirPath(io, path[0..cut]) catch |err| switch (err) {
             error.PathAlreadyExists => {},
             else => return err,
@@ -44,7 +53,7 @@ fn expectFile(files: *Vfs, path: []const u8, want: []const u8) !void {
 /// The testing tmp dir as a path the kernel will take, relative to the
 /// working directory the tests run in.
 fn tmpPath(tmp: *const testing.TmpDir) ![]u8 {
-    return std.fs.path.join(gpa, &.{ ".zig-cache", "tmp", &tmp.sub_path });
+    return std.Io.Dir.path.join(gpa, &.{ ".zig-cache", "tmp", &tmp.sub_path });
 }
 
 // -------------------------------------------------------------------------
@@ -75,7 +84,7 @@ test "an asset read a piece at a time, from every kind of place" {
         defer stream.close(io);
         try testing.expectEqual(@as(u64, compressible.len), stream.size);
 
-        var out: std.ArrayListUnmanaged(u8) = .empty;
+        var out: std.ArrayList(u8) = .empty;
         defer out.deinit(gpa);
         while (true) {
             const piece = stream.reader.take(7) catch |err| switch (err) {
@@ -95,7 +104,7 @@ test "an asset read a piece at a time, from every kind of place" {
     // from a copy of the pack.
     const dir_path = try tmpPath(&tmp);
     defer gpa.free(dir_path);
-    const pack_path = try std.fs.path.join(gpa, &.{ dir_path, "assets.fxpk" });
+    const pack_path = try std.Io.Dir.path.join(gpa, &.{ dir_path, "assets.fxpk" });
     defer gpa.free(pack_path);
 
     var on_disk: Pack = try .openFile(gpa, io, pack_path, .{});
@@ -128,7 +137,7 @@ test "a mapped pack hands out a stored entry without a copy" {
 
     const dir_path = try tmpPath(&tmp);
     defer gpa.free(dir_path);
-    const pack_path = try std.fs.path.join(gpa, &.{ dir_path, "assets.fxpk" });
+    const pack_path = try std.Io.Dir.path.join(gpa, &.{ dir_path, "assets.fxpk" });
     defer gpa.free(pack_path);
 
     var pack: Pack = try .map(gpa, io, pack_path, .{});
@@ -343,7 +352,7 @@ fn corpus(count: usize) ![]Pack.Builder.Item {
 
     var prng: std.Random.DefaultPrng = .init(11);
     for (items, 0..) |*item, i| {
-        const path = try std.fmt.allocPrint(gpa, "assets/group{d}/file{d}.bin", .{ i % 7, i });
+        const path = try gpa.print("assets/group{d}/file{d}.bin", .{ i % 7, i });
         var bytes: []u8 = &.{};
         switch (i % 4) {
             0 => bytes = try gpa.dupe(u8, compressible),

@@ -52,12 +52,12 @@ const vpath = @import("vpath.zig");
 const Watch = @This();
 
 gpa: Allocator,
-tracked: std.ArrayListUnmanaged(Tracked) = .empty,
-globs: std.ArrayListUnmanaged([]const u8) = .empty,
-changes: std.ArrayListUnmanaged(Change) = .empty,
+tracked: std.ArrayList(Tracked) = .empty,
+globs: std.ArrayList([]const u8) = .empty,
+changes: std.ArrayList(Change) = .empty,
 /// Paths reported as removed, kept alive until the poll after the one that
 /// reported them, so a `Change.path` is never a dangling pointer.
-retired: std.ArrayListUnmanaged([]const u8) = .empty,
+retired: std.ArrayList([]const u8) = .empty,
 
 /// The kernel's word on whether anything moved, when there is one. See
 /// `useNotify`.
@@ -327,7 +327,7 @@ fn track(self: *Watch, name: []const u8, sticky: bool) Error!bool {
     try self.tracked.append(self.gpa, .{
         .path = owned,
         .sticky = sticky,
-        .at = .{ .mount = @enumFromInt(0), .size = 0, .mtime = 0 },
+        .at = .{ .mount = @fromBackingInt(0), .size = 0, .mtime = 0 },
         .present = false,
     });
     return true;

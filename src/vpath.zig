@@ -147,7 +147,7 @@ fn check(p: []const u8, rules: Rules) Error!void {
 /// whatever directory they are in and whatever extension follows.
 fn isReservedName(name: []const u8) bool {
     // The name is reserved up to the first dot: `NUL.txt` is the null device.
-    const stem_end = std.mem.indexOfScalar(u8, name, '.') orelse name.len;
+    const stem_end = std.mem.findScalar(u8, name, '.') orelse name.len;
     const base = name[0..stem_end];
     if (base.len < 3 or base.len > 4) return false;
 

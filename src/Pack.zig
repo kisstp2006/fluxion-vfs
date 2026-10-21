@@ -232,7 +232,7 @@ fn chunkNonce(entry_nonce: u64, chunk: usize) [Aes.nonce_length]u8 {
 
 /// The index is sealed with a key of its own, so the nonce that no chunk ever
 /// uses is all it needs.
-const index_nonce = [_]u8{0} ** Aes.nonce_length;
+const index_nonce = @as([Aes.nonce_length]u8, @splat(0));
 
 // -------------------------------------------------------------------------
 // Opening
@@ -418,7 +418,7 @@ fn readPath(
 ) Error![]u8 {
     const self: *Pack = @ptrCast(@alignCast(ptr));
     const entry = self.find(path) orelse return error.FileNotFound;
-    if (entry.size > @as(u64, @intFromEnum(limit))) return error.TooLarge;
+    if (entry.size > @as(u64, @backingInt(limit))) return error.TooLarge;
 
     const out = try gpa.alloc(u8, @intCast(entry.size));
     errdefer gpa.free(out);
@@ -738,7 +738,7 @@ pub const Builder = struct {
     options: Builder.Options,
     header: [header_size]u8,
     keys: ?Keys,
-    entries: std.ArrayListUnmanaged(Entry) = .empty,
+    entries: std.ArrayList(Entry) = .empty,
     /// Every path in `entries` and every carried one not yet removed, so a
     /// duplicate is found in constant time whatever the pack's size.
     seen: std.StringHashMapUnmanaged(void) = .empty,
@@ -798,7 +798,7 @@ pub const Builder = struct {
 
     /// Start a pack, writing its header into `w`.
     pub fn init(gpa: Allocator, w: *Io.Writer, options: Builder.Options) Io.Writer.Error!Builder {
-        var header = [_]u8{0} ** header_size;
+        var header = @as([header_size]u8, @splat(0));
         @memcpy(header[0..4], &magic);
         header[4] = format_version;
         var flags: Flags = .{ .signed = options.sign != null };
@@ -1100,7 +1100,7 @@ pub const Builder = struct {
         const encoded = try fxdata.encodeAlloc(self.gpa, Index, index, .{});
         defer self.gpa.free(encoded);
 
-        var foot = [_]u8{0} ** footer_size;
+        var foot = @as([footer_size]u8, @splat(0));
         const tag = foot[0..16];
         if (self.keys != null and self.options.seal.?.hide_index) {
             Aes.encrypt(encoded, tag, encoded, &self.header, index_nonce, self.keys.?.index);

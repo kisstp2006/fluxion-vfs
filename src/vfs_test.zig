@@ -22,11 +22,20 @@ const io = testing.io;
 const gpa = testing.allocator;
 const one_mb: Io.Limit = .limited(1 << 20);
 
+/// `unit` written `times` over, for the tests that need a long text.
+inline fn repeated(comptime unit: []const u8, comptime times: usize) *const [unit.len * times]u8 {
+    comptime {
+        var out: [unit.len * times]u8 = undefined;
+        for (0..times) |i| @memcpy(out[i * unit.len ..][0..unit.len], unit);
+        const done = out;
+        return &done;
+    }
+}
 /// Text that deflates well, for the tests about compression.
-const compressible = "the same sentence over and over. " ** 40;
+const compressible = repeated("the same sentence over and over. ", 40);
 
 fn put(dir: Io.Dir, path: []const u8, bytes: []const u8) !void {
-    if (std.mem.lastIndexOfScalar(u8, path, '/')) |cut| {
+    if (std.mem.findScalarLast(u8, path, '/')) |cut| {
         dir.createDirPath(io, path[0..cut]) catch |err| switch (err) {
             error.PathAlreadyExists => {},
             else => return err,
@@ -147,7 +156,7 @@ test "two entries with the same name have no right answer" {
 
 test "a file that is not a pack, and one from a build that is not this one" {
     try testing.expectError(error.UnsupportedPack, Pack.fromBytes(gpa, "too short", .{}));
-    try testing.expectError(error.UnsupportedPack, Pack.fromBytes(gpa, &[_]u8{0} ** 64, .{}));
+    try testing.expectError(error.UnsupportedPack, Pack.fromBytes(gpa, &@as([64]u8, @splat(0)), .{}));
 
     const built = try Pack.build(gpa, &.{.{ .path = "a.txt", .bytes = "a" }});
     defer gpa.free(built);
@@ -178,7 +187,7 @@ test "an index whose entries are a different shape" {
     var out: Io.Writer.Allocating = .init(gpa);
     defer out.deinit();
 
-    var head = [_]u8{0} ** Pack.header_size;
+    var head = @as([Pack.header_size]u8, @splat(0));
     head[0..4].* = Pack.magic;
     head[4] = Pack.format_version;
     try out.writer.writeAll(&head);
@@ -191,7 +200,7 @@ test "an index whose entries are a different shape" {
     defer gpa.free(index);
     try out.writer.writeAll(index);
 
-    var foot = [_]u8{0} ** Pack.footer_size;
+    var foot = @as([Pack.footer_size]u8, @splat(0));
     std.mem.writeInt(u64, foot[Pack.footer_size - 8 ..][0..8], at, .little);
     try out.writer.writeAll(&foot);
 
@@ -225,10 +234,10 @@ test "a byte that changed after the pack was written" {
 // Sealing and signing
 // -------------------------------------------------------------------------
 
-const key_a: Pack.Key = [_]u8{0xA1} ** 32;
-const key_b: Pack.Key = [_]u8{0xB2} ** 32;
-const salt_one = [_]u8{1} ** 16;
-const salt_two = [_]u8{2} ** 16;
+const key_a: Pack.Key = @as([32]u8, @splat(0xA1));
+const key_b: Pack.Key = @as([32]u8, @splat(0xB2));
+const salt_one = @as([16]u8, @splat(1));
+const salt_two = @as([16]u8, @splat(2));
 
 /// Bytes that do not compress, `len` of them.
 fn noiseOf(len: usize, seed: u64) ![]u8 {
@@ -241,7 +250,7 @@ fn noiseOf(len: usize, seed: u64) ![]u8 {
 test "a sealed pack gives nothing away without its key" {
     const noise = try noiseOf(Pack.chunk_len * 2 + 123, 11);
     defer gpa.free(noise);
-    const long_text = compressible ** 12; // several chunks, deflated
+    const long_text = repeated(compressible, 12); // several chunks, deflated
 
     const built = try Pack.buildWith(gpa, .{ .seal = .{ .key = key_a, .salt = salt_one } }, &.{
         .{ .path = "secret/notes.txt", .bytes = compressible },
@@ -252,8 +261,8 @@ test "a sealed pack gives nothing away without its key" {
     defer gpa.free(built);
 
     // Neither the contents nor, with the index hidden, the names.
-    try testing.expect(std.mem.indexOf(u8, built, "the same sentence") == null);
-    try testing.expect(std.mem.indexOf(u8, built, "secret/") == null);
+    try testing.expect(std.mem.find(u8, built, "the same sentence") == null);
+    try testing.expect(std.mem.find(u8, built, "secret/") == null);
 
     try testing.expectError(error.KeyNeeded, Pack.fromBytes(gpa, built, .{}));
     try testing.expectError(error.WrongKey, Pack.fromBytes(gpa, built, .{ .key = key_b }));
@@ -274,7 +283,7 @@ test "a sealed pack gives nothing away without its key" {
         // And a piece at a time, which opens one chunk at a time.
         var stream = try source.open(io, gpa, item.path);
         defer stream.close(io);
-        var pieced: std.ArrayListUnmanaged(u8) = .empty;
+        var pieced: std.ArrayList(u8) = .empty;
         defer pieced.deinit(gpa);
         while (true) {
             const piece = stream.reader.take(1000) catch |err| switch (err) {
@@ -299,8 +308,8 @@ test "a sealed pack can leave its names in the clear" {
     });
     defer gpa.free(built);
 
-    try testing.expect(std.mem.indexOf(u8, built, "levels/one.json") != null);
-    try testing.expect(std.mem.indexOf(u8, built, "the same sentence") == null);
+    try testing.expect(std.mem.find(u8, built, "levels/one.json") != null);
+    try testing.expect(std.mem.find(u8, built, "the same sentence") == null);
 
     var pack: Pack = try .fromBytes(gpa, built, .{ .key = key_a });
     defer pack.deinit(io);
@@ -347,8 +356,8 @@ test "a sealed chunk that changed or moved does not open" {
 }
 
 test "a signed pack is refused by a reader that trusts someone else, or once changed" {
-    const ours = try std.crypto.sign.Ed25519.KeyPair.generateDeterministic([_]u8{7} ** 32);
-    const theirs = try std.crypto.sign.Ed25519.KeyPair.generateDeterministic([_]u8{8} ** 32);
+    const ours = try std.crypto.sign.Ed25519.KeyPair.generateDeterministic(@as([32]u8, @splat(7)));
+    const theirs = try std.crypto.sign.Ed25519.KeyPair.generateDeterministic(@as([32]u8, @splat(8)));
     const trusted = ours.public_key.toBytes();
 
     for ([_]?Pack.Builder.Seal{ null, .{ .key = key_a, .salt = salt_one } }) |seal| {
@@ -398,7 +407,7 @@ test "a pack that is only part of a file, as one written onto a program" {
     });
     defer gpa.free(built);
 
-    const before = "a program of its own " ** 50;
+    const before = repeated("a program of its own ", 50);
     const after = "and something written after it";
     const whole = try std.mem.concat(gpa, u8, &.{ before, built, after });
     defer gpa.free(whole);
@@ -429,7 +438,7 @@ test "a rebuilt pack can take another seal, or none" {
     defer gpa.free(noise);
 
     const old = try Pack.buildWith(gpa, .{ .seal = .{ .key = key_a, .salt = salt_one } }, &.{
-        .{ .path = "keep.txt", .bytes = compressible ** 3, .how = .deflate },
+        .{ .path = "keep.txt", .bytes = compressible ++ compressible ++ compressible, .how = .deflate },
         .{ .path = "noise.bin", .bytes = noise, .how = .store },
     });
     defer gpa.free(old);
@@ -455,7 +464,7 @@ test "a rebuilt pack can take another seal, or none" {
         var source = after.source();
         const kept = try source.read(io, gpa, "keep.txt", one_mb);
         defer gpa.free(kept);
-        try testing.expectEqualStrings(compressible ** 3, kept);
+        try testing.expectEqualStrings(compressible ++ compressible ++ compressible, kept);
         const moved = try source.read(io, gpa, "noise.bin", one_mb);
         defer gpa.free(moved);
         try testing.expectEqualSlices(u8, noise, moved);

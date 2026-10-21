@@ -30,7 +30,7 @@ const Io = std.Io;
 
 const Notify = @This();
 
-pub const supported = switch (builtin.os.tag) {
+pub const supported = switch (builtin.target.os.tag) {
     .windows, .linux => true,
     else => false,
 };
@@ -49,7 +49,7 @@ inner: Inner,
 /// and the watch scans once from scratch.
 dirty: bool = false,
 
-const Inner = switch (builtin.os.tag) {
+const Inner = switch (builtin.target.os.tag) {
     .windows => Windows,
     .linux => Linux,
     else => struct {},
@@ -89,7 +89,7 @@ pub fn drain(self: *Notify) bool {
 
 const Windows = struct {
     gpa: Allocator,
-    trees: std.ArrayListUnmanaged(*Tree) = .empty,
+    trees: std.ArrayList(*Tree) = .empty,
 
     const win = std.os.windows;
 
@@ -184,7 +184,7 @@ const Windows = struct {
                 // Still waiting is the usual answer. Anything else is a
                 // handle that has gone bad, which reads as "changed" so the
                 // watch falls back to looking for itself.
-                if (@intFromEnum(win.GetLastError()) == error_io_incomplete) continue;
+                if (@backingInt(win.GetLastError()) == error_io_incomplete) continue;
                 changed = true;
                 continue;
             }
@@ -305,14 +305,14 @@ const Linux = struct {
         defer walker.deinit();
         while (walker.next(io) catch null) |entry| {
             if (entry.kind != .directory) continue;
-            const full = try std.fs.path.join(self.gpa, &.{ path, entry.path });
+            const full = try std.Io.Dir.path.join(self.gpa, &.{ path, entry.path });
             defer self.gpa.free(full);
             self.watchOne(full) catch continue;
         }
     }
 
     fn watchOne(self: *Linux, path: []const u8) Error!void {
-        const z = try self.gpa.dupeZ(u8, path);
+        const z = try self.gpa.dupeSentinel(u8, path, 0);
         errdefer self.gpa.free(z);
 
         const rc = linux.inotify_add_watch(self.fd, z.ptr, watch_mask);
@@ -360,7 +360,7 @@ const Linux = struct {
                     const parent = self.dirs.get(event.wd) orelse continue;
                     const raw = buffer[at + @sizeOf(linux.inotify_event) ..][0..name_len];
                     const name = std.mem.sliceTo(raw, 0);
-                    const full = std.fs.path.join(self.gpa, &.{ parent, name }) catch continue;
+                    const full = std.Io.Dir.path.join(self.gpa, &.{ parent, name }) catch continue;
                     defer self.gpa.free(full);
                     self.watchOne(full) catch {};
                 }
@@ -388,7 +388,7 @@ test "a change under a watched directory is noticed, and quiet is quiet" {
     // under .zig-cache/tmp in the working directory.
     var tmp = std.testing.tmpDir(.{ .iterate = true });
     defer tmp.cleanup();
-    const path = try std.fs.path.join(gpa, &.{ ".zig-cache", "tmp", &tmp.sub_path });
+    const path = try std.Io.Dir.path.join(gpa, &.{ ".zig-cache", "tmp", &tmp.sub_path });
     defer gpa.free(path);
     try tmp.dir.createDirPath(io, "levels");
 

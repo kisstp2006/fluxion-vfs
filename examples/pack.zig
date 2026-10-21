@@ -148,7 +148,7 @@ fn feed(
     replaced: ?*usize,
     old_pack: ?*const vfs.Pack,
 ) !u64 {
-    var batch: std.ArrayListUnmanaged(vfs.Pack.Builder.Item) = .empty;
+    var batch: std.ArrayList(vfs.Pack.Builder.Item) = .empty;
     defer batch.deinit(gpa);
     var held: usize = 0;
     var total: u64 = 0;
@@ -182,7 +182,7 @@ fn flush(
     gpa: std.mem.Allocator,
     builder: *vfs.Pack.Builder,
     jobs: *vfs.Jobs,
-    batch: *std.ArrayListUnmanaged(vfs.Pack.Builder.Item),
+    batch: *std.ArrayList(vfs.Pack.Builder.Item),
 ) !void {
     defer {
         // The paths belong to the listing; only the contents were read here.

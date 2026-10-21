@@ -178,7 +178,7 @@ fn setUp(gpa: std.mem.Allocator, io: Io) !void {
 }
 
 fn writeFile(io: Io, path: []const u8, bytes: []const u8) !void {
-    if (std.mem.lastIndexOfScalar(u8, path, '/')) |cut| {
+    if (std.mem.findScalarLast(u8, path, '/')) |cut| {
         try Io.Dir.cwd().createDirPath(io, path[0..cut]);
     }
     try Io.Dir.cwd().writeFile(io, .{ .sub_path = path, .data = bytes });

@@ -153,7 +153,7 @@ pub fn deinit(self: Source, io: Io, gpa: Allocator) void {
 /// actually come from is `Vfs.read`'s answer, not this one's.
 pub const Listing = struct {
     gpa: Allocator,
-    paths: std.ArrayListUnmanaged([]const u8) = .empty,
+    paths: std.ArrayList([]const u8) = .empty,
     seen: std.StringHashMapUnmanaged(void) = .empty,
     /// Prefixed to every name a source offers, so a mount at `textures`
     /// reports the paths the caller would use to read them back.

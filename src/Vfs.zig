@@ -47,7 +47,7 @@ const vpath = @import("vpath.zig");
 const Vfs = @This();
 
 gpa: Allocator,
-mounts: std.ArrayListUnmanaged(Mount) = .empty,
+mounts: std.ArrayList(Mount) = .empty,
 next_id: u32 = 1,
 /// Goes up on every mount and unmount, so a `Watch` can tell that what is
 /// behind a path may have changed though nothing on any disk did.
@@ -113,7 +113,7 @@ pub fn mount(self: *Vfs, prefix: []const u8, src: Source) Error!Id {
     }
     errdefer if (owns) self.gpa.free(owned);
 
-    const id: Id = @enumFromInt(self.next_id);
+    const id: Id = @fromBackingInt(self.next_id);
     try self.mounts.append(self.gpa, .{
         .id = id,
         .prefix = owned,

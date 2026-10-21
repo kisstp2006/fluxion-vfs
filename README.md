@@ -1,6 +1,6 @@
 # Fluxion VFS
 
-One namespace, whatever is behind it. For Zig 0.16.
+One namespace, whatever is behind it. For Zig 0.17.
 
 | Module | What it is |
 | --- | --- |

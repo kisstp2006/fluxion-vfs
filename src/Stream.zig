@@ -244,7 +244,7 @@ pub fn close(self: *Stream, io: Io) void {
 /// Everything that is left, freshly allocated. For a caller who opened a
 /// stream and then decided it wanted the whole thing after all.
 pub fn readRemaining(self: *Stream, gpa: Allocator, limit: Io.Limit) Error![]u8 {
-    if (self.size > @as(u64, @intFromEnum(limit))) return error.TooLarge;
+    if (self.size > @as(u64, @backingInt(limit))) return error.TooLarge;
     return self.reader.allocRemaining(gpa, limit) catch |err| switch (err) {
         error.OutOfMemory => error.OutOfMemory,
         error.StreamTooLong => error.TooLarge,

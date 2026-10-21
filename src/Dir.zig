@@ -49,8 +49,8 @@ pub const Options = struct {
     /// are case-insensitive and will otherwise hide the bug until the game is
     /// on a case-sensitive one. Off elsewhere, where the filesystem already
     /// answers the question for free.
-    verify_case: bool = builtin.mode == .Debug and
-        (builtin.os.tag == .windows or builtin.os.tag == .macos),
+    verify_case: bool = builtin.mode == .debug and
+        (builtin.target.os.tag == .windows or builtin.target.os.tag == .macos),
 };
 
 pub const OpenError = Io.Dir.OpenError;
@@ -220,7 +220,7 @@ fn literalPrefix(glob: []const u8) []const u8 {
     var it = text.path.components(glob);
     while (it.next()) |component| {
         const bytes = component.bytes;
-        if (std.mem.indexOfAny(u8, bytes, "*?[") != null) break;
+        if (std.mem.findAny(u8, bytes, "*?[") != null) break;
         // The component's position in the glob, found from its pointer.
         const from = @intFromPtr(bytes.ptr) - @intFromPtr(glob.ptr);
         end = from + bytes.len;
@@ -228,7 +228,7 @@ fn literalPrefix(glob: []const u8) []const u8 {
     // A glob with no wildcard at all names one file; its directory is the
     // prefix and the file name is left for the match.
     if (end == glob.len) {
-        end = std.mem.lastIndexOfScalar(u8, glob, '/') orelse return "";
+        end = std.mem.findScalarLast(u8, glob, '/') orelse return "";
     }
     return glob[0..end];
 }

@@ -24,7 +24,7 @@ bytes: []const u8,
 /// What the platform needs to take the mapping down again.
 handle: Handle,
 
-pub const supported = switch (builtin.os.tag) {
+pub const supported = switch (builtin.target.os.tag) {
     .windows, .linux, .macos, .ios, .tvos, .watchos, .visionos, .freebsd, .netbsd, .openbsd, .dragonfly, .illumos, .haiku => true,
     else => false,
 };
@@ -40,7 +40,7 @@ pub const Error = error{
     MappingFailed,
 } || Io.File.OpenError || Io.File.StatError;
 
-const Handle = switch (builtin.os.tag) {
+const Handle = switch (builtin.target.os.tag) {
     .windows => struct { section: std.os.windows.HANDLE },
     else => struct {},
 };
@@ -66,7 +66,7 @@ pub fn fromFile(io: Io, file: Io.File) Error!Map {
     if (size > std.math.maxInt(usize)) return error.MappingFailed;
     const len: usize = @intCast(size);
 
-    switch (builtin.os.tag) {
+    switch (builtin.target.os.tag) {
         .windows => {
             const section = CreateFileMappingW(file.handle, null, page_readonly, 0, 0, null) orelse
                 return error.MappingFailed;
@@ -90,7 +90,7 @@ pub fn fromFile(io: Io, file: Io.File) Error!Map {
 }
 
 pub fn deinit(self: *Map) void {
-    switch (builtin.os.tag) {
+    switch (builtin.target.os.tag) {
         .windows => {
             _ = UnmapViewOfFile(self.bytes.ptr);
             std.os.windows.CloseHandle(self.handle.section);
