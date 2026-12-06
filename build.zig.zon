@@ -7,16 +7,16 @@
     .fingerprint = 0x258b9ff295ad612f,
     .dependencies = .{
         .fluxion_text = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-text#5f8ac5a784989fdfd8ffbb55a4458107e40314ca",
-            .hash = "fluxion_text-0.2.1-cIhfitWcBAAWVBfGZ_mqnrWLJaGZUtntEC3hEG1M6Qfr",
+            .url = "git+https://github.com/kisstp2006/fluxion-text#93c8deab7c1f7755e0f2ebf977724611d1de8d7c",
+            .hash = "fluxion_text-0.2.1-cIhfip_aBACNW1NUZj5g6N_1qg1PMqlfXpvH10Ellp9K",
         },
         .fluxion_data = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-data#99a8a506629818ee68bdfafd1345cb3b99845f0c",
-            .hash = "fluxion_data-0.2.1-kueVIjtbAQBswrRaBsFRN0q4KfxFafWNodBq-ceObEJW",
+            .url = "git+https://github.com/kisstp2006/fluxion-data#eb410d91c1e9a2b1aa01ac563f1c6ec3e3f15658",
+            .hash = "fluxion_data-0.2.1-kueVIo2SAwCvqrfRaHZMfARYEyVFYqKdUn0kSsItGw57",
         },
         .fluxion_jobs = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-jobs#999556cc9a027eb4fce6deb443298f71370e2794",
-            .hash = "fluxion_jobs-0.2.1-FBQYG4vWAABhQLB0feewuO0gKR8rJGSxKTIaRjJng9YM",
+            .url = "git+https://github.com/kisstp2006/fluxion-jobs#13f79b8864631055e9020dfcbe340a2f285c1637",
+            .hash = "fluxion_jobs-0.2.1-FBQYG24QAgA3_o1NnGM1rPeAVZ9Jb8yliDrLX8Gjj0H5",
         },
     },
     .paths = .{
