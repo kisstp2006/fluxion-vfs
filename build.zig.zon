@@ -11,8 +11,8 @@
             .hash = "fluxion_text-0.2.1-cIhfip_aBACNW1NUZj5g6N_1qg1PMqlfXpvH10Ellp9K",
         },
         .fluxion_data = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-data#eb410d91c1e9a2b1aa01ac563f1c6ec3e3f15658",
-            .hash = "fluxion_data-0.2.1-kueVIo2SAwCvqrfRaHZMfARYEyVFYqKdUn0kSsItGw57",
+            .url = "git+https://github.com/kisstp2006/fluxion-data#22e7693de2f7789c430fa65d73f7ef2ab6e8f62b",
+            .hash = "fluxion_data-0.2.1-kueVIkmUAwBHZiFsXYR4EdWr5tIodJV22eResqDL8KVX",
         },
         .fluxion_jobs = .{
             .url = "git+https://github.com/kisstp2006/fluxion-jobs#13f79b8864631055e9020dfcbe340a2f285c1637",
