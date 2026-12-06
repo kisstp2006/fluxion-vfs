@@ -70,6 +70,35 @@ pub fn build(b: *std.Build) void {
         test_step.dependOn(&b.addRunArtifact(example_tests).step);
     }
 
+    // zig build bench [-- --out vfs.json --tmp DIR]: reading through
+    // directories and packs, finding, building packs and watching, timed and
+    // written as fluxion-bench-v1 when asked. Always optimised, the library
+    // and its dependencies too: an imported module keeps its own mode, so
+    // they are built again the bench's way.
+    const bench_optimize: std.lang.Optimize = if (optimize == .debug) .fast else optimize;
+    const bench_text = b.dependency("fluxion_text", .{ .target = target, .optimize = bench_optimize });
+    const bench_data = b.dependency("fluxion_data", .{ .target = target, .optimize = bench_optimize });
+    const bench_jobs = b.dependency("fluxion_jobs", .{ .target = target, .optimize = bench_optimize });
+    const bench_lib = b.createModule(.{
+        .root_source_file = b.path("src/root.zig"),
+        .target = target,
+        .optimize = bench_optimize,
+        .imports = &.{
+            .{ .name = "fluxion_text", .module = bench_text.module("fluxion_text") },
+            .{ .name = "fluxion_data", .module = bench_data.module("fluxion_data") },
+            .{ .name = "fluxion_jobs", .module = bench_jobs.module("fluxion_jobs") },
+        },
+    });
+    const bench = b.addExecutable(.{ .name = "fluxion-vfs-bench", .root_module = b.createModule(.{
+        .root_source_file = b.path("bench/bench.zig"),
+        .target = target,
+        .optimize = bench_optimize,
+        .imports = &.{.{ .name = "fluxion_vfs", .module = bench_lib }},
+    }) });
+    const run_bench = b.addRunArtifact(bench);
+    run_bench.addPassthruArgs();
+    b.step("bench", "Time reading, finding, packing and watching").dependOn(&run_bench.step);
+
     // zig build docs -> zig-out/docs
     const docs_lib = b.addLibrary(.{ .name = "fluxion-vfs", .root_module = mod });
     const install_docs = b.addInstallDirectory(.{

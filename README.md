@@ -333,6 +333,7 @@ the same change reported once when the wait is over.
 zig build test        # run the test suite
 zig build example     # mount a pack, patch it, save, stream, and watch a file change
 zig build pack        # the packer: create, update, list, extract
+zig build bench       # reading, finding, packing and watching timed; -- --out vfs.json writes fluxion-bench-v1
 zig build docs        # generate API docs into zig-out/docs
 ```
 
