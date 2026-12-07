@@ -84,6 +84,7 @@ const Map = @import("Map.zig");
 const Source = @import("Source.zig");
 const Stream = @import("Stream.zig");
 const vpath = @import("vpath.zig");
+const capi = @import("c_api");
 const glob_match = @import("fluxion_text").pattern;
 
 const Aes = std.crypto.aead.aes_gcm.Aes256Gcm;
@@ -95,6 +96,11 @@ const Pack = @This();
 
 /// The four bytes every pack starts with.
 pub const magic = [4]u8{ 'F', 'X', 'P', 'K' };
+
+comptime {
+    // The framing is the C core's, so a reader in any language agrees.
+    std.debug.assert(capi.FX_VFS_PACK_FORMAT_VERSION == 2 and capi.FX_VFS_PACK_HEADER_SIZE == 48 and capi.FX_VFS_PACK_FOOTER_SIZE == 88 and capi.FX_VFS_PACK_CHUNK_LEN == 64 * 1024);
+}
 
 /// The container's own version, which is not the index's schema. It changes
 /// when the framing changes.
@@ -561,6 +567,8 @@ const ChunkReader = struct {
 };
 
 /// How many bytes chunk `index` of an entry of `size` holds.
+/// The C core's fx_vfs_pack_chunk_size, kept inline here because it runs
+/// once per chunk; the test below holds the two to the same answer.
 fn chunkSize(size: u64, index: usize) usize {
     const start = @as(u64, index) * chunk_len;
     return @intCast(@min(chunk_len, size - start));
@@ -569,6 +577,13 @@ fn chunkSize(size: u64, index: usize) usize {
 /// How many chunks an entry of `size` is stored in.
 fn chunkCount(size: u64) usize {
     return @intCast((size + chunk_len - 1) / chunk_len);
+}
+
+test "the chunking agrees with the C core's" {
+    for ([_]u64{ 0, 1, chunk_len - 1, chunk_len, chunk_len + 1, 5 * chunk_len + 77 }) |size| {
+        try std.testing.expectEqual(@as(u64, chunkCount(size)), capi.fx_vfs_pack_chunk_count(size));
+        for (0..chunkCount(size)) |i| try std.testing.expectEqual(@as(u32, @intCast(chunkSize(size, i))), capi.fx_vfs_pack_chunk_size(size, i));
+    }
 }
 
 /// The check of a chunk that is not sealed.
@@ -603,19 +618,20 @@ fn fetch(self: *const Pack, io: Io, into: []u8, at: u64) Error!void {
 // -------------------------------------------------------------------------
 
 fn checkHeader(head: *const [header_size]u8) Error!Flags {
-    if (!std.mem.eql(u8, head[0..4], &magic)) return error.UnsupportedPack;
-    if (head[4] != format_version) return error.UnsupportedPack;
-    const flags: Flags = @bitCast(head[5]);
     // A flag this build has no name for was set by a build that knew
-    // something this one does not.
-    if (flags.unused != 0) return error.UnsupportedPack;
-    return flags;
+    // something this one does not; the C core refuses it.
+    var flags: u8 = 0;
+    if (capi.fx_vfs_pack_check_header(head, &flags) != capi.FX_VFS_OK) return error.UnsupportedPack;
+    return @bitCast(flags);
 }
 
 fn indexOffset(foot: *const [footer_size]u8, len: u64) Error!u64 {
-    const at = std.mem.readInt(u64, foot[footer_size - 8 ..][0..8], .little);
-    if (at < header_size or at > len - footer_size) return error.Corrupt;
-    return at;
+    var at: u64 = 0;
+    return switch (capi.fx_vfs_pack_index_offset(foot, len, &at)) {
+        capi.FX_VFS_OK => at,
+        capi.FX_VFS_UNSUPPORTED_PACK => error.UnsupportedPack,
+        else => error.Corrupt,
+    };
 }
 
 const Opened = struct {

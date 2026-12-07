@@ -23,13 +23,13 @@
 //! is first seen. See `Rules`.
 
 const std = @import("std");
-const text = @import("fluxion_text");
+const c = @import("c_api");
 
 /// The longest a normalized path may be.
 ///
 /// Not a filesystem's limit - it is this library's, chosen so a path fits in
 /// a stack buffer at every level and no lookup needs the heap.
-pub const max_len = 1024;
+pub const max_len = c.FX_VFS_PATH_MAX;
 
 pub const Error = error{
     /// Longer than `max_len` once normalized.
@@ -46,8 +46,9 @@ pub const Error = error{
     NotPortable,
 };
 
-/// How strict to be about names that only work on some platforms.
-pub const Rules = enum {
+/// How strict to be about names that only work on some platforms. The
+/// values are the C core's `fx_vfs_rules`.
+pub const Rules = enum(u8) {
     /// Refuse anything that would not be a file name on Windows as well as on
     /// a Unix: the characters `<>:"|?*`, control bytes, the reserved device
     /// names (`CON`, `NUL`, `COM1` and the rest), and a component ending in a
@@ -55,10 +56,10 @@ pub const Rules = enum {
     ///
     /// The default, and on Windows as well as elsewhere: a path is refused on
     /// the machine it is authored on rather than on the machine it ships to.
-    portable,
+    portable = 0,
     /// Refuse only what this library cannot represent: a NUL byte, and bytes
     /// that are not UTF-8.
-    lax,
+    lax = 1,
 };
 
 /// A normalized path held inline, for a caller that needs to keep one without
@@ -80,29 +81,18 @@ pub const Buffer = struct {
 ///
 /// The result borrows `buf`, so it lives exactly as long as the caller's
 /// buffer does. Give it one of `max_len` bytes and no input can overflow it.
+/// The rules are the C core's, so every language reads a path the same way.
 pub fn normalize(buf: []u8, p: []const u8, rules: Rules) Error![]const u8 {
-    if (!text.utf8.validate(p)) return error.NotUtf8;
-
-    // A leading separator is dropped rather than being made meaningful: there
-    // is nothing above the root to be absolute against.
-    var start: usize = 0;
-    while (start < p.len and text.path.isSeparator(p[start])) start += 1;
-
-    const written = text.path.normalizeBuf(buf, p[start..]) catch |err| switch (err) {
-        error.NoSpace => return error.PathTooLong,
-        error.EscapesRoot => return error.EscapesRoot,
+    var written: usize = 0;
+    const status = c.fx_vfs_path_normalize(buf.ptr, buf.len, p.ptr, p.len, @intFromEnum(rules), &written);
+    return switch (status) {
+        c.FX_VFS_OK => buf[0..written],
+        c.FX_VFS_EMPTY_PATH => error.EmptyPath,
+        c.FX_VFS_ESCAPES_ROOT => error.EscapesRoot,
+        c.FX_VFS_NOT_UTF8 => error.NotUtf8,
+        c.FX_VFS_NOT_PORTABLE => error.NotPortable,
+        else => error.PathTooLong,
     };
-    if (written.len > max_len) return error.PathTooLong;
-    if (written.len == 0 or std.mem.eql(u8, written, ".")) return error.EmptyPath;
-
-    // A relative path keeps its leading `..`, which for a namespace with
-    // nothing above its root means the same thing as escaping it.
-    if (std.mem.eql(u8, written, "..") or std.mem.startsWith(u8, written, "../")) {
-        return error.EscapesRoot;
-    }
-
-    try check(written, rules);
-    return written;
 }
 
 /// Is `p` already exactly what `normalize` would produce?
@@ -111,55 +101,7 @@ pub fn normalize(buf: []u8, p: []const u8, rules: Rules) Error![]const u8 {
 /// should already have normalized it, without paying for a second pass in a
 /// release build.
 pub fn isNormal(p: []const u8, rules: Rules) bool {
-    var buf: [max_len]u8 = undefined;
-    const written = normalize(&buf, p, rules) catch return false;
-    return std.mem.eql(u8, written, p);
-}
-
-/// Check an already-normalized path against `rules`.
-fn check(p: []const u8, rules: Rules) Error!void {
-    var it = text.path.components(p);
-    while (it.next()) |component| {
-        const name = component.bytes;
-        for (name) |c| {
-            if (c == 0) return error.NotPortable;
-            if (rules == .lax) continue;
-            // The characters Windows refuses in a name, minus the separators,
-            // which are not in a component to begin with.
-            if (c < 0x20 or c == '<' or c == '>' or c == ':' or
-                c == '"' or c == '|' or c == '?' or c == '*')
-            {
-                return error.NotPortable;
-            }
-        }
-        if (rules == .lax) continue;
-
-        // Windows strips a trailing dot or space and then opens a different
-        // file than the one that was asked for.
-        const last = name[name.len - 1];
-        if (last == '.' or last == ' ') return error.NotPortable;
-
-        if (isReservedName(name)) return error.NotPortable;
-    }
-}
-
-/// The device names Windows reserves, which open a device rather than a file
-/// whatever directory they are in and whatever extension follows.
-fn isReservedName(name: []const u8) bool {
-    // The name is reserved up to the first dot: `NUL.txt` is the null device.
-    const stem_end = std.mem.findScalar(u8, name, '.') orelse name.len;
-    const base = name[0..stem_end];
-    if (base.len < 3 or base.len > 4) return false;
-
-    for ([_][]const u8{ "CON", "PRN", "AUX", "NUL" }) |reserved| {
-        if (base.len == 3 and std.ascii.eqlIgnoreCase(base, reserved)) return true;
-    }
-    if (base.len == 4 and (std.ascii.eqlIgnoreCase(base[0..3], "COM") or
-        std.ascii.eqlIgnoreCase(base[0..3], "LPT")))
-    {
-        return base[3] >= '1' and base[3] <= '9';
-    }
-    return false;
+    return c.fx_vfs_path_is_normal(p.ptr, p.len, @intFromEnum(rules));
 }
 
 // -------------------------------------------------------------------------

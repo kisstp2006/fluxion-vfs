@@ -327,6 +327,28 @@ still deflated. The watch tests
 drive the settle window from both sides: a change held back for an hour, and
 the same change reported once when the wait is over.
 
+## The C core, C3 and C#
+
+What a pack's writer and its reader must agree on byte for byte is in a C core,
+so the Zig module, C3 and C# all read a path and a pack's framing the same way:
+
+- **paths**: `fx_vfs_path_normalize` and `fx_vfs_path_is_normal`, the rules
+  above (the Zig `vpath` calls them);
+- **a pack's framing**: the header (`fx_vfs_pack_check_header`,
+  `fx_vfs_pack_write_header`), the index offset in the footer, and how an
+  entry is cut into chunks.
+
+Sealing, signing, deflating and the index itself are still the Zig module's;
+mounting, mapping and watching are left to each language's own runtime.
+
+| Folder | What is in it |
+| --- | --- |
+| `Code/Foundation/FileSystem/` | The C header and core (`Implementation/`), the C3 module (`C3/`) and the C# layer (`Managed/Fluxion.Vfs/`). |
+| `src/` | The Zig API. |
+| `UnitTests/FoundationTest/FileSystem/` | The C, C3 and C# tests. |
+| `Tools/Bench/` | The benchmark (`zig build bench`). |
+| `Data/Samples/` | The demo and the packer. |
+
 ## Build
 
 ```bash
@@ -335,6 +357,9 @@ zig build example     # mount a pack, patch it, save, stream, and watch a file c
 zig build pack        # the packer: create, update, list, extract
 zig build bench       # reading, finding, packing and watching timed; -- --out vfs.json writes fluxion-bench-v1
 zig build docs        # generate API docs into zig-out/docs
+zig build native      # the C core as a shared and a static library, with its header
+zig build test-c3 -Dc3c=<c3c>   # the C3 module
+zig build test-managed         # the C# layer (.NET 10)
 ```
 
 ## Licence

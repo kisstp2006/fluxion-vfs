@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <PackageId>Fluxion.Vfs</PackageId>
+    <Version>0.3.0</Version>
+    <Description>C# layer over the Fluxion VFS C core: virtual paths and the pack framing.</Description>
+    <!-- Where the shared library is: `zig build native` puts it in zig-out/bin (Windows) or zig-out/lib. -->
+    <FluxionVfsNativeDir Condition="'$(FluxionVfsNativeDir)' == '' and '$(OS)' == 'Windows_NT'">$(MSBuildThisFileDirectory)../../../../../zig-out/bin</FluxionVfsNativeDir>
+    <FluxionVfsNativeDir Condition="'$(FluxionVfsNativeDir)' == ''">$(MSBuildThisFileDirectory)../../../../../zig-out/lib</FluxionVfsNativeDir>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="$(FluxionVfsNativeDir)/*fluxion_vfs.so;$(FluxionVfsNativeDir)/*fluxion_vfs.dylib;$(FluxionVfsNativeDir)/*fluxion_vfs.dll"
+          Link="%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

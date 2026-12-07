@@ -191,6 +191,7 @@ pub fn main(init: std.process.Init) !void {
         try h.run("locate-in-pack-under-patch-dir", 0, 1, locate, .{ &files, io, small[small.len - 1].path });
         try h.run("locate-in-patch-dir", 0, 1, locate, .{ &files, io, small[0].path });
         try h.run("locate-missing", 0, 1, locateMissing, .{ &files, io });
+        try h.run("normalize-2016-paths", 0, small.len + large.len, normalizeAll, .{ small, large });
         try h.run("list-all-2016", 0, small.len + large.len, list, .{ &files, io, gpa, "" });
         try h.run("list-glob-textures", 0, 1, list, .{ &files, io, gpa, "textures/**" });
         try h.run("read-2000-small-through-3-mounts", small_bytes, small.len, readAll, .{ &files, io, gpa, small });
@@ -289,6 +290,14 @@ fn sliceAll(pack: *const vfs.Pack, small: []const Asset, large: []const Asset) !
 fn locate(files: *vfs.Vfs, io: Io, path: []const u8) !void {
     const found = try files.locate(io, path) orelse return error.FileNotFound;
     std.mem.doNotOptimizeAway(found.mount);
+}
+
+fn normalizeAll(small: []const Asset, large: []const Asset) !void {
+    var buf: [vfs.vpath.max_len]u8 = undefined;
+    var total: usize = 0;
+    for (small) |a| total += (try vfs.vpath.normalize(&buf, a.path, .portable)).len;
+    for (large) |a| total += (try vfs.vpath.normalize(&buf, a.path, .portable)).len;
+    std.mem.doNotOptimizeAway(total);
 }
 
 fn locateMissing(files: *vfs.Vfs, io: Io) !void {
