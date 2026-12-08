@@ -1,31 +1,52 @@
 # Fluxion VFS
 
-One namespace, whatever is behind it. For Zig 0.17.
+One namespace, whatever is behind it. A C core with a C ABI, a C3 module and a
+thin C# layer over it; every language reads a path, a pack and a change the
+same way, because there is only one implementation.
 
-| Module | What it is |
+| Part | What it is |
 | --- | --- |
-| `Vfs` | The mount table, and the verbs: `read`, `open`, `readAsync`, `write`, `list`, `locate`. |
-| `Dir` | A directory on disk, as a source. The only kind that can be written to. |
-| `Pack` | One file holding many, as a source, and the builder that makes or rebuilds one, on every core. |
-| `Stream` | An asset read a piece at a time, over whatever it is stored in. |
-| `Map` | A file as memory: `mmap`, or a section object on Windows. |
-| `Watch` | What changed since you last asked. |
-| `Notify` | The kernel's word on whether anything did, so a poll can be skipped. |
-| `Source` | What any of the above is, so a game can add its own. |
-| `vpath` | What a virtual path is, and what it is not. |
+| `fx_vfs` | The mount table, and the verbs: read, open, list, locate, write, remove. |
+| `fx_vfs_dir` | A directory on disk, as a source. The only kind that can be written to. |
+| `fx_vfs_pack` | One file holding many, as a source; `fx_vfs_builder` makes or rebuilds one, on every core. |
+| `fx_vfs_stream` | An asset read a piece at a time, over whatever it is stored in. |
+| `fx_vfs_map` | A file as memory: `mmap`, or a section object on Windows. |
+| `fx_vfs_watch` | What changed since you last asked. |
+| `fx_vfs_notify` | The kernel's word on whether anything did, so a poll can be skipped. |
+| `fx_vfs_source` | What any of the above is, so a game can add its own. |
+| `fx_vfs_path_*` | What a virtual path is, and what it is not. |
 
-```zig
-const vfs = @import("fluxion_vfs");
+```c
+fx_vfs *files;
+fx_vfs_create(&files);
+fx_vfs_mount_mapped_pack(files, FX_VFS_STR(""), FX_VFS_STR("assets.fxpk"), NULL, NULL); // what shipped
+fx_vfs_mount_dir(files, FX_VFS_STR(""), FX_VFS_STR("patch"), NULL, NULL);                // what was patched
+fx_vfs_dir_options save = {.writable = true};
+fx_vfs_mount_dir(files, FX_VFS_STR("save"), FX_VFS_STR("saves"), &save, NULL);
 
-var files: vfs.Vfs = .init(gpa);
-defer files.deinit(io);
+uint8_t *bytes;
+size_t size;
+if (fx_vfs_read(files, FX_VFS_STR("ui/cursor.png"), 1 << 20, &bytes, &size) == FX_VFS_OK) {
+    use(bytes, size);
+    fx_vfs_free(bytes);
+}
+fx_vfs_destroy(files);
+```
 
-_ = try files.mountMappedPack(io, "", "assets.fxpk", .{}); // what shipped
-_ = try files.mountDir(io, "", "patch", .{});               // what was patched
-_ = try files.mountDir(io, "save", "saves", .{ .writable = true });
+```c3
+vfs::Vfs files = vfs::create()!;
+defer files.destroy();
+files.mount_pack("", "assets.fxpk", mapped: true)!;
+files.mount_dir("", "patch")!;
+char[] bytes = files.read("ui/cursor.png")!;
+defer vfs::free(bytes);
+```
 
-const bytes = try files.read(io, gpa, "ui/cursor.png", .limited(1 << 20));
-defer gpa.free(bytes);
+```csharp
+using var files = new VirtualFileSystem();
+files.MountPack("", "assets.fxpk", mapped: true);
+files.MountDirectory("", "patch");
+byte[] bytes = files.Read("ui/cursor.png");
 ```
 
 **A game asks for a path, not for a file.** Where the bytes came from is the
@@ -63,31 +84,30 @@ bytes in their hands.
 
 ## Three ways to read
 
-```zig
-// Whole. A texture, a sound, a level: most things.
-const bytes = try files.read(io, gpa, "ui/cursor.png", .limited(1 << 20));
+```c
+/* Whole. A texture, a sound, a level: most things. */
+fx_vfs_read(files, FX_VFS_STR("ui/cursor.png"), 1 << 20, &bytes, &size);
 
-// A piece at a time. A video, a music track, anything that should not
-// have to fit in memory to be played.
-var stream = try files.open(io, gpa, "video/intro.ogv");
-defer stream.close(io);
-const chunk = try stream.reader.take(64 * 1024);
+/* Whole, into a buffer of your own: no allocation, and no copy from a
+ * mapped pack but the one into the buffer. */
+fx_vfs_read_into(files, FX_VFS_STR("ui/cursor.png"), buffer, sizeof buffer, &size);
 
-// Started now, collected later. A loading screen, a level streaming in.
-var pending = files.readAsync(io, gpa, "levels/two.bin", .limited(1 << 26));
-// ... the frame goes on ...
-const level = try pending.await(io);
+/* A piece at a time. A video, a music track, anything that should not have
+ * to fit in memory to be played. */
+fx_vfs_stream *s;
+fx_vfs_open(files, FX_VFS_STR("video/intro.ogv"), &s);
+const uint8_t *piece;
+size_t len;
+while (fx_vfs_stream_next(s, &piece, &len) == FX_VFS_OK && len) play(piece, len);
+fx_vfs_stream_close(s);
 ```
 
-A stream is a `std.Io.Reader` over whatever the asset is actually stored in: a
-file, a range of a pack file, a slice of a mapped pack, or the deflated form
-of any of those. The pieces are chained, not copied. The checksum is not
-verified on a stream, because a stream may be read part-way and closed; a
-caller that wants the check reads the whole thing.
-
-`readAsync` is `std.Io`'s own `async`, so what it does is the Io
-implementation's business - a threaded one reads on another thread, a blocking
-one reads right there and `await` finds the answer waiting.
+A stream works over whatever the asset is actually stored in: a file, a range
+of a pack file, a slice of a mapped pack, or the deflated form of any of those.
+`fx_vfs_stream_next` hands over the stream's own pieces with no copy - a
+chunk, a mapped entry whole - and `fx_vfs_stream_read` fills a buffer of yours,
+decoding straight into it when it has room. In C# a stream is a
+`System.IO.Stream`, with `Next` beside it.
 
 ## Packs
 
@@ -96,7 +116,7 @@ zig build pack -- create assets.fxpk assets
 zig build pack -- update assets.fxpk patch      # carry everything, replace what patch has
 zig build pack -- list assets.fxpk
 zig build pack -- extract assets.fxpk out
-zig build pack -- create assets.fxpk assets --jobs 0   # one thread, for comparison
+zig build pack -- create assets.fxpk assets --threads 0   # one thread, for comparison
 zig build pack -- create assets.fxpk assets --key 64-hex-digits   # sealed
 ```
 
@@ -121,7 +141,7 @@ index offset         eight bytes, little endian: the last eight in the file
 
 **The index is a fluxion-data document**, which is where its schema
 fingerprint comes from. Add a field to an entry and every pack written by the
-old build says `error.UnsupportedPack` rather than being read as something it
+old build says `FX_VFS_UNSUPPORTED_PACK` rather than being read as something it
 is not - and the check costs nothing, because it is eight bytes that were
 going to be read anyway.
 
@@ -131,7 +151,7 @@ and so would have to hold the whole pack in memory. Blobs as they arrive and
 the index after them means a pack of any size is built with one entry in
 memory at a time.
 
-**Compression is kept only when it pays.** `.auto` deflates an entry and keeps
+**Compression is kept only when it pays.** `FX_VFS_AUTO` deflates an entry and keeps
 the result only if it saved at least a sixteenth; below that the decompression
 on every load is not worth the bytes, and a stored entry can be read straight
 out of a mapped pack. The tool stores `.png`, `.ogg` and the rest of the
@@ -149,77 +169,70 @@ the chunk's, and the entry's path is associated data, so a chunk cannot be
 moved within an entry or to another one without the seal breaking. The key you
 give is never used as it is: the pack draws its own keys from it and the salt
 with HKDF, so no two packs share one, and a sixteen-byte key check in the
-header tells `error.WrongKey` from damage. A **hidden** pack seals its index
-too, so not even the names can be read; `Builder.Seal.hide_index` is on by
-default.
+header tells `FX_VFS_WRONG_KEY` from damage. A **hidden** pack seals its index
+too, so not even the names can be read; that is the default, and
+`fx_vfs_builder_options.show_index` turns it off.
 
-```zig
-var salt: [16]u8 = undefined;
-io.random(&salt);
-var builder: vfs.Pack.Builder = try .init(gpa, &out, .{ .seal = .{ .key = key, .salt = salt } });
-// ...
-var pack: vfs.Pack = try .openFile(gpa, io, "assets.fxpk", .{ .key = key });
+```c
+uint8_t salt[16];
+fresh_random(salt, sizeof salt);
+fx_vfs_builder_options o = {.seal_key = key, .salt = salt};
+fx_vfs_builder_create_file(FX_VFS_STR("assets.fxpk"), &o, &builder);
+/* ... */
+fx_vfs_pack_options po = {.key = key};
+fx_vfs_pack_open(FX_VFS_STR("assets.fxpk"), &po, &pack);
 ```
 
-**A signed pack can be refused once it has changed.** `Builder.Options.sign`
-takes an Ed25519 key pair and signs the header, the index and the index's tag.
+**A signed pack can be refused once it has changed.** `sign_seed`
+takes an Ed25519 seed and signs the header, the index and the index's tag.
 The index holds every chunk's check, so the signature covers every byte, and a
-reader given `Options.signed_by` refuses a pack that anyone without the private
-key has touched with `error.NotSigned`.
+reader given `signed_by` refuses a pack that anyone without the private
+key has touched with `FX_VFS_NOT_SIGNED`.
 
 None of this keeps a pack from the program that opens it: the key has to be
 wherever the pack is read. Sealing keeps the contents from archive tools and
 casual copying, not from someone who takes the key out of that program.
 
-**A pack can be opened three ways.** `map` maps the file whole and lets the
+**A pack can be opened three ways.** `fx_vfs_pack_map` maps the file whole and lets the
 kernel page it in as it is touched - the fastest open for a large pack, and
 the only way an entry stored in the clear and uncompressed can be handed out as
-a slice of the file with no copy, which is `Pack.slice`. `openFile` keeps the
-file open, holds the index, and reads each entry from where it lies, for a
-target that cannot map. `fromBytes` is for a pack already in memory,
-`@embedFile`d or otherwise. `fromFileRegion`, and `Vfs.mountPackRegion`, open a
+a slice of the file with no copy, which is `fx_vfs_pack_slice`. `fx_vfs_pack_open`
+keeps the file open, holds the index, and reads each entry from where it lies,
+for a target that cannot map. `fx_vfs_pack_from_bytes` is for a pack already in
+memory, embedded or otherwise. `fx_vfs_pack_open_region`, and
+`fx_vfs_mount_pack_region`, open a
 pack that is only part of a file: one written onto the end of a program, or
 stored as it is inside an archive. Every offset in a pack is 64 bits, so a
 pack of its own has no size limit.
 
 **A pack is built on every core.** Deflating and sealing are nearly the whole
-cost of building one and each entry is independent of every other, so `Builder.addAll`
-prepares them on a [Fluxion Jobs](https://github.com/kisstp2006/fluxion-jobs)
+cost of building one and each entry is independent of every other, so
+`fx_vfs_builder_add_all` prepares them on a [Fluxion Jobs](https://github.com/kisstp2006/fluxion-jobs)
 scheduler and writes them in order afterwards. The pack is byte for byte the
 one `add` in a loop would have written - the tests check exactly that, against
 both a threaded scheduler and one with no workers at all.
 
-Packing this Zig installation's standard library, 552 files and 16 MB, on an
-eight-core machine:
-
-| | wall time |
-| --- | --- |
-| 1 worker | 0.55 s |
-| 2 workers | 0.38 s |
-| 7 workers | 0.31 s |
-| reading and writing alone, no compression | 0.33 s |
-
-The last row is the point: with the compression spread out, building a pack
-costs what reading the files costs and nothing more.
-
-**Changing a pack is rebuilding it**, and `Builder.initFrom` makes that cheap:
+**Changing a pack is rebuilding it**, and `fx_vfs_builder_options.from` makes that cheap:
 it starts a new pack from an old one, carries every entry across as it was
 stored - never decompressed and compressed again, and between two seals only
-opened and sealed again - and lets you take some out and put some in. What it will not do is pretend to update in place, because
+opened and sealed again - and lets you take some out and put some in. What it
+will not do is pretend to update in place, because
 that would mean moving every blob after the one that changed and rewriting the
 index anyway.
 
 ## Hot reload
 
-```zig
-var watch: vfs.Watch = .init(gpa);
-defer watch.deinit();
-try watch.add("textures/ui/cursor.png");
+```c
+fx_vfs_watch *watch;
+fx_vfs_watch_create(&watch);
+fx_vfs_watch_add(watch, FX_VFS_STR("textures/ui/cursor.png"));
+fx_vfs_watch_add_glob(watch, FX_VFS_STR("shaders/**"));
 
-for (try watch.poll(&files, io)) |change| switch (change.kind) {
-    .changed, .added => try reload(change.path),
-    .removed => drop(change.path),
-};
+const fx_vfs_change *changes;
+size_t count;
+fx_vfs_watch_poll(watch, files, &changes, &count);
+for (size_t i = 0; i < count; i++)
+    changes[i].kind == FX_VFS_REMOVED ? drop(changes[i].path, changes[i].len) : reload(changes[i].path, changes[i].len);
 ```
 
 **A change is reported once it has stopped happening.** An editor saving a PNG
@@ -238,62 +251,64 @@ none.
 
 **The kernel can say when there is nothing to look at.** A poll is a stat per
 watched path, which is under a millisecond for hundreds and not for tens of
-thousands. Give the watch a `Notify` - `ReadDirectoryChangesW` on Windows,
-`inotify` on Linux - and a poll on a quiet frame does nothing at all:
+thousands. Give the watch a notify - `ReadDirectoryChangesW` on Windows,
+`inotify` on Linux - and a poll on a quiet frame does nothing at all, and one
+after a save looks again only at the paths the kernel named:
 
-```zig
-var notify: vfs.Notify = .init(gpa);
-defer notify.deinit();
-try notify.add(io, "assets");     // the same path given to mountDir
-watch.useNotify(&notify);
+```c
+fx_vfs_notify *notify;
+fx_vfs_notify_create(&notify);
+fx_vfs_notify_add(notify, FX_VFS_STR("assets")); /* the same path given to fx_vfs_mount_dir */
+fx_vfs_watch_use_notify(watch, notify);
 ```
 
-What comes back from the kernel is deliberately one bit - something changed -
-because the two APIs disagree about everything else: what a rename looks like,
-whether a write is one event or three, what happens when the buffer overflows.
-The stats remain the source of truth for what changed and whether it settled;
-the notification only says whether there is anything to look at. A mount
-changing is not something the kernel can know, and is seen anyway, because the
-mount table counts its own changes. On a target with neither API - macOS is
-one, until `std.Io` grows a watch - `Notify.supported` is false and the watch
-polls as before.
+The kernel's word is taken only where it is plain: a file written in place is
+that file, and anything else - a rename, a new directory, a buffer that
+overflowed - is "look at everything". The stats remain the source of truth for
+what changed and whether it settled. A mount changing is not something the
+kernel can know, and is seen anyway, because the mount table counts its own
+changes. On a target with neither API, `fx_vfs_notify_supported` is false and
+the watch polls as before.
+
+## Speed
+
+`zig build bench` times every verb. Against the Zig implementation this one
+replaced, on one core of a Ryzen 7 3750H, median of the better of two runs:
+
+| | this | before |
+| --- | --- | --- |
+| 2000 small files from a mapped pack | 12.4 ms | 20.3 ms |
+| 16 MiB from a pack, deflated, checked | 18.9 ms | 31.5 ms |
+| 16 MiB read whole from a directory | 2.5 ms | 7.1 ms |
+| 2000 small files through three mounts | 48.4 ms | 77.5 ms |
+| open and close 2000 entries of a mapped pack | 0.93 ms | 4.66 ms |
+| list 2016 paths over a pack and two directories | 0.60 ms | 1.02 ms |
+| locate a path missing from every mount | 17.9 us | 23.2 us |
+| build a pack of 2016 files, deflated | 222 ms | 343 ms |
+| a quiet poll of 2000 watched files, with notify | 22 ns | 1.5 us |
+| a write seen by a watch, with notify | 0.8 ms | 168 ms |
 
 ## Install
 
 ```bash
-zig fetch --save git+https://github.com/kisstp2006/fluxion-vfs
+zig build native      # zig-out: fluxion_vfs (shared), fluxion_vfs_static, and fluxion_vfs.h
 ```
 
-Or, for a checkout next to your project, add to `build.zig.zon`:
+A C or C3 program links `fluxion_vfs_static` with `fluxion_data_static` and
+`fluxion_jobs_static`, or the shared `fluxion_vfs` with `FX_VFS_SHARED`
+defined. The C# layer, `Fluxion.Vfs`, loads the shared library from beside
+the program; its project copies it from `zig-out` there.
 
-```zig
-.dependencies = .{
-    .fluxion_vfs = .{ .path = "../fluxion-vfs" },
-},
-```
-
-Either way, wire it up in `build.zig`:
-
-```zig
-const fluxion = b.dependency("fluxion_vfs", .{
-    .target = target,
-    .optimize = optimize,
-});
-exe_mod.addImport("fluxion_vfs", fluxion.module("fluxion_vfs"));
-```
-
-```zig
-const vfs = @import("fluxion_vfs");
-```
-
-Three dependencies come with it, fetched the same way and needing nothing from
-you: [Fluxion Text](https://github.com/kisstp2006/fluxion-text) for path
+Four libraries come with it, fetched by the build and needing nothing from
+you: [Fluxion Foundation](https://github.com/kisstp2006/fluxion-foundation)
+for SHA-256, AES-GCM, Ed25519 and deflate,
+[Fluxion Text](https://github.com/kisstp2006/fluxion-text) for path
 normalizing and glob matching,
 [Fluxion Data](https://github.com/kisstp2006/fluxion-data) for the pack index
 and the schema fingerprint that dates it, and
 [Fluxion Jobs](https://github.com/kisstp2006/fluxion-jobs) for building a pack
-on more than one core. Nothing but `Builder.addAll` touches the last one, and
-a scheduler with no workers makes it a plain loop.
+on more than one core. Nothing but `fx_vfs_builder_add_all` touches the last
+one, and a null scheduler makes it a plain loop.
 
 ## Where it sits
 
@@ -304,59 +319,40 @@ documentation or about-box of what you ship.
 
 ## The tests
 
-`vpath` and the listing set are tested where they live, being pure functions.
-Everything else needs a real disk or a real pack: paths a mount table must
-refuse, shadowing between mounts, a listing that is a set rather than a
-concatenation, a save that has nowhere to go, a stream read seven bytes at a
-time from every kind of place, a mapped entry checked to be inside the
-mapping, a rebuilt pack whose carried entry kept its stored size and checks,
-a pack of six hundred entries built three ways - one at a time, on every core,
-and on none - and compared byte for byte, and a watch that hears about a write
-through the kernel.
+Everything needs a real disk or a real pack: paths a mount table must refuse,
+shadowing between mounts, a listing that is a set rather than a
+concatenation, a save that has nowhere to go, a stream read 777 bytes at a
+time from every kind of place, a rebuilt pack whose carried entry kept its
+stored size and checks, a pack of six hundred entries built one at a time and
+on every core and compared byte for byte, and a watch that hears about a
+write through the kernel.
 
 The pack tests are mostly about what a pack is not - a wrong magic, a version
 from the future, a flag this build does not know, an index offset past the end
-of the file, an index of a different shape, a flipped byte caught by the check
-and the same byte not caught when the check is turned off. The sealed ones are
-about what a pack gives away: no contents and no names without the key, a
-missing key and a wrong one told apart, a flipped bit and two swapped chunks
-that each still carry a good seal both refused, a signature that fails for
-another signer, an unsigned pack and a changed index, a pack read out of the
-middle of a larger file, and a pack rebuilt under a new seal and under none,
-still deflated. The watch tests
-drive the settle window from both sides: a change held back for an hour, and
-the same change reported once when the wait is over.
-
-## The C core, C3 and C#
-
-What a pack's writer and its reader must agree on byte for byte is in a C core,
-so the Zig module, C3 and C# all read a path and a pack's framing the same way:
-
-- **paths**: `fx_vfs_path_normalize` and `fx_vfs_path_is_normal`, the rules
-  above (the Zig `vpath` calls them);
-- **a pack's framing**: the header (`fx_vfs_pack_check_header`,
-  `fx_vfs_pack_write_header`), the index offset in the footer, and how an
-  entry is cut into chunks.
-
-Sealing, signing, deflating and the index itself are still the Zig module's;
-mounting, mapping and watching are left to each language's own runtime.
+of the file, a flipped byte caught by the check. The sealed ones are about
+what a pack gives away: no contents and no names without the key, a missing
+key and a wrong one told apart, a damaged chunk and a damaged index both
+refused, a signature that fails for another signer. Reference packs written
+by the earlier implementation are in `Data/UnitTests/FileSystem/` and are read
+back to the same bytes, plain, sealed, hidden and signed, so a pack shipped
+before is a pack read now. The watch tests drive the settle window from both
+sides: a change held back for an hour, and the same change reported once when
+the wait is over.
 
 | Folder | What is in it |
 | --- | --- |
-| `Code/Foundation/FileSystem/` | The C header and core (`Implementation/`), the C3 module (`C3/`) and the C# layer (`Managed/Fluxion.Vfs/`). |
-| `src/` | The Zig API. |
+| `Code/Foundation/FileSystem/` | The C header and core (`Implementation/`, with `Win/` and `Posix/`), the C3 module (`C3/`) and the C# layer (`Managed/Fluxion.Vfs/`). |
 | `UnitTests/FoundationTest/FileSystem/` | The C, C3 and C# tests. |
-| `Tools/Bench/` | The benchmark (`zig build bench`). |
-| `Data/Samples/` | The demo and the packer. |
+| `Data/UnitTests/FileSystem/` | Reference packs. |
+| `Tools/Bench/` | The benchmark. |
+| `Tools/Pack/` | The packer. |
 
 ## Build
 
 ```bash
-zig build test        # run the test suite
-zig build example     # mount a pack, patch it, save, stream, and watch a file change
+zig build test        # the C tests
 zig build pack        # the packer: create, update, list, extract
 zig build bench       # reading, finding, packing and watching timed; -- --out vfs.json writes fluxion-bench-v1
-zig build docs        # generate API docs into zig-out/docs
 zig build native      # the C core as a shared and a static library, with its header
 zig build test-c3 -Dc3c=<c3c>   # the C3 module
 zig build test-managed         # the C# layer (.NET 10)

@@ -2,7 +2,7 @@
 
 .{
     .name = .fluxion_vfs,
-    .version = "0.3.0",
+    .version = "0.4.0",
     .minimum_zig_version = "0.17.0",
     .fingerprint = 0x258b9ff295ad612f,
     .dependencies = .{
@@ -19,14 +19,13 @@
             .hash = "fluxion_jobs-0.2.1-FBQYGxwUAwBWE4DBi8Z9yfxwrpUKJab9IDPRvnz7T-KY",
         },
         .fluxion_foundation = .{
-            .url = "git+https://github.com/kisstp2006/fluxion-foundation#e6d840da6883e2604f55a140177b3cc8814498c1",
-            .hash = "fluxion_foundation-0.1.0-mkzx8FxDAAC21koYy6Gfa0wpFwQV0-8AuOrBLZsegVpZ",
+            .url = "git+https://github.com/kisstp2006/fluxion-foundation#9d0b64f90f89fbb0ad933b94d812b7b4372d1cf9",
+            .hash = "fluxion_foundation-0.1.0-mkzx8AyyAQCLaiu3DRcKkF_L0lcV6kkESZhzosA5Qf_o",
         },
     },
     .paths = .{
         "build.zig",
         "build.zig.zon",
-        "src",
         "Code",
         "Data",
         "Tools",
