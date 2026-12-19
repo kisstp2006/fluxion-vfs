@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Text;

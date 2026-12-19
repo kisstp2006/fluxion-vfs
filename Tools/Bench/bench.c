@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Reading assets through the mount table, timed: two thousand small files
  * and sixteen large ones, from a directory, a pack kept open, and a mapped
  * pack; opening, finding and listing; building and opening a pack; and a

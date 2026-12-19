@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* What the rest is built from: a growing array, a set of names, an arena of
  * bytes, and the listing every source adds to. */
 

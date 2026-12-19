@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Reading a pack: [header 48][chunks...][index][footer 88].
  *
  * The index is a fluxion-data frame of every entry: its path, where its

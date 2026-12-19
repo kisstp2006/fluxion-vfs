@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: BSD-2-Clause
+// SPDX-License-Identifier: MIT OR Apache-2.0
 <*
  Fluxion VFS for C3: one namespace over directories and packs, through the C
  core (../fluxion_vfs.h). Link the static library (`zig build native` ->

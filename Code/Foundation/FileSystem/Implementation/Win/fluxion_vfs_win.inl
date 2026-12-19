@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* The system's part on Windows. A directory's base is made absolute once and
  * prefixed with \\?\, so a path is handed to the kernel as it is - no length
  * limit, no second parsing - with its separators turned round on the way. */

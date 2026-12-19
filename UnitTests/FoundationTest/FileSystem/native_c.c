@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* The C API from C: paths, packs the Zig library made and packs made here,
  * sealed and signed, the mount table, streams, and the watch.
  *

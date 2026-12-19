@@ -312,10 +312,7 @@ one, and a null scheduler makes it a plain loop.
 
 ## Where it sits
 
-The third tier of the Fluxion licence ladder: `BSD-2-Clause`, built on one
-tier-one library and two tier-two ones. That tier asks one thing a binary
-built from it did not before - the copyright notice reproduced in the
-documentation or about-box of what you ship.
+`MIT OR Apache-2.0`, at your option, as every Fluxion library is.
 
 ## The tests
 
@@ -360,4 +357,4 @@ zig build test-managed         # the C# layer (.NET 10)
 
 ## Licence
 
-`BSD-2-Clause`. See [LICENSE](LICENSE).
+`MIT OR Apache-2.0`, at your option. See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).

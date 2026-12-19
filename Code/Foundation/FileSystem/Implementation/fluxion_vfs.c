@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* The library is this one translation unit; its parts are the .inl files
  * included below, in the order they lean on each other. */
 #include <stdatomic.h>

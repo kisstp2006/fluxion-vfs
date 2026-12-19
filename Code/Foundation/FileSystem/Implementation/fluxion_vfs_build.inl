@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Making a pack: the header, each entry's chunks as it is added, then at
  * finish the carried entries, the index, its seal, the signature and the
  * footer. */

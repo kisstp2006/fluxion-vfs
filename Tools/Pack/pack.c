@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* The packer: zig build pack -- <command> ...
  *
  *   create <pack> <directory>   put a directory into a pack

@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Mapping a file, the system's change notification, and the watch. */
 
 struct fx_vfs_map {

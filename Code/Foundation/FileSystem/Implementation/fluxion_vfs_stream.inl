@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* A stream is a kind and its state, in one allocation. A kind reads into the
  * caller's buffer, or hands out pieces of its own, or both; whichever it
  * lacks is made from the other here. */

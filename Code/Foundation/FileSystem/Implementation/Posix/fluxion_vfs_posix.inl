@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* The system's part on Linux, Android, macOS and the BSDs; the change
  * notification is Linux's inotify, and elsewhere a watch polls. */
 

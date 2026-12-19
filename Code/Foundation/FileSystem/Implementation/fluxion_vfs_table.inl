@@ -1,4 +1,4 @@
-/* SPDX-License-Identifier: BSD-2-Clause */
+/* SPDX-License-Identifier: MIT OR Apache-2.0 */
 /* Directories as sources, and the mount table over every source. */
 
 /* The longest base a directory may have, with room for a virtual path after. */
