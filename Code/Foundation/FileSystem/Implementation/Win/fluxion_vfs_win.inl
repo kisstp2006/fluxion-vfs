@@ -282,6 +282,38 @@ static fx_vfs_status os_make_dir(const char *path) {
     return os_error();
 }
 
+/* What was written, on the disc itself. */
+static fx_vfs_status os_flush(os_file f) { return FlushFileBuffers(f.h) ? FX_VFS_OK : os_error(); }
+
+/* from takes the place of to, which may be there or not. The kernel's newer
+ * rename leaves whoever has the older file open reading it; a disc that knows
+ * no such rename, FAT or a share, gets the older one. */
+static fx_vfs_status os_replace(const char *from, const char *to) {
+    enum { REPLACE_IF_EXISTS = 1, POSIX_SEMANTICS = 2, RENAME_INFO_EX = 22 };
+    WCHAR wide_from[OS_PATH_MAX];
+    union {
+        struct {
+            DWORD flags;
+            HANDLE root;
+            DWORD bytes;
+            WCHAR name[OS_PATH_MAX];
+        } rename;
+        FILE_RENAME_INFO aligned;
+    } to_be;
+    WCHAR *wide_to = to_be.rename.name;
+    if (!os_wide(from, wide_from) || !os_wide(to, wide_to)) return FX_VFS_NOT_FOUND;
+    HANDLE h = CreateFileW(wide_from, DELETE | SYNCHRONIZE, FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, NULL, OPEN_EXISTING, 0, NULL);
+    if (h != INVALID_HANDLE_VALUE) {
+        to_be.rename.flags = REPLACE_IF_EXISTS | POSIX_SEMANTICS;
+        to_be.rename.root = NULL;
+        to_be.rename.bytes = (DWORD)(wcslen(wide_to) * sizeof(WCHAR));
+        BOOL moved = SetFileInformationByHandle(h, (FILE_INFO_BY_HANDLE_CLASS)RENAME_INFO_EX, &to_be, sizeof to_be);
+        CloseHandle(h);
+        if (moved) return FX_VFS_OK;
+    }
+    return MoveFileExW(wide_from, wide_to, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) ? FX_VFS_OK : os_error();
+}
+
 static fx_vfs_status os_delete(const char *path) {
     WCHAR wide[OS_PATH_MAX];
     if (!os_wide(path, wide)) return FX_VFS_NOT_FOUND;

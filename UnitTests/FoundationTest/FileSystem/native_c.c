@@ -502,6 +502,16 @@ static void test_table(fx_vfs *scratch, const char *work) {
 
     FX_CHECK(fx_vfs_write(files, S("save/slot1.sav"), (const uint8_t *)"progress", 8) == FX_VFS_OK);
     FX_CHECK(holds(scratch, "saves/slot1.sav", "progress"));
+    /* Written over whole: a reader that began before goes on with what it opened, and nothing is left beside the file. */
+    fx_vfs_stream *older;
+    FX_REQUIRE(fx_vfs_open(files, S("save/slot1.sav"), &older) == FX_VFS_OK);
+    FX_CHECK(fx_vfs_write(files, S("save/slot1.sav"), (const uint8_t *)"more", 4) == FX_VFS_OK);
+    FX_CHECK(holds(scratch, "saves/slot1.sav", "more"));
+    uint8_t before_it[8];
+    FX_CHECK(fx_vfs_stream_read(older, before_it, sizeof before_it, &size) == FX_VFS_OK && size == 8 && !memcmp(before_it, "progress", 8));
+    fx_vfs_stream_close(older);
+    const char *written[] = {"save/keep.txt", "save/slot1.sav"};
+    FX_CHECK(lists(files, "save/*", written, 2));
     FX_CHECK((st = fx_vfs_write(files, S("ui/new.png"), (const uint8_t *)"x", 1)) == FX_VFS_READ_ONLY);
     FX_CHECK(fx_vfs_remove(files, S("save/slot1.sav")) == FX_VFS_OK && !fx_vfs_exists(files, S("save/slot1.sav")));
     FX_CHECK(fx_vfs_remove(files, S("save/slot1.sav")) == FX_VFS_NOT_FOUND);

@@ -97,6 +97,9 @@ static fx_vfs_status dir_open(void *self, const uint8_t *path, size_t len, fx_vf
     return st;
 }
 
+/* What a file is called while it is being written. */
+#define DIR_PART_SUFFIX ".part"
+
 static fx_vfs_status dir_write(void *self, const uint8_t *path, size_t len, const uint8_t *bytes, size_t size) {
     const fx_vfs_dir *d = self;
     char full[OS_PATH_MAX];
@@ -110,11 +113,19 @@ static fx_vfs_status dir_write(void *self, const uint8_t *path, size_t len, cons
         full[d->base_len + i] = OS_SEPARATOR;
         if (st) return st;
     }
+    /* Beside the file and then in its place, so that a crash, a full disc or a power cut leaves the older file whole. */
+    char part[OS_PATH_MAX + sizeof DIR_PART_SUFFIX];
+    size_t full_len = strlen(full);
+    memcpy(part, full, full_len);
+    memcpy(part + full_len, DIR_PART_SUFFIX, sizeof DIR_PART_SUFFIX);
     os_file f;
-    fx_vfs_status st = os_create(full, &f);
+    fx_vfs_status st = os_create(part, &f);
     if (st) return st;
     st = os_write(f, bytes, size);
+    if (!st) st = os_flush(f);
     os_close(f);
+    if (!st) st = os_replace(part, full);
+    if (st) os_delete(part);
     return st;
 }
 

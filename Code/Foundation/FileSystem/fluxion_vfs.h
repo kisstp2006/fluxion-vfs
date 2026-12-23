@@ -286,7 +286,9 @@ FX_VFS_API fx_vfs_status fx_vfs_read_into(fx_vfs *vfs, const uint8_t *path, size
 FX_VFS_API fx_vfs_status fx_vfs_open(fx_vfs *vfs, const uint8_t *path, size_t len, fx_vfs_stream **stream);
 /* Every path under every mount that matches glob (all of them for ""). */
 FX_VFS_API fx_vfs_status fx_vfs_list(fx_vfs *vfs, const uint8_t *glob, size_t len, fx_vfs_names **names);
-/* Into the topmost writable mount that takes the path. */
+/* Into the topmost writable mount that takes the path. A directory writes
+ * beside the file and then puts it in its place: the file holds what it held
+ * or all of the new bytes, never a part of them. */
 FX_VFS_API fx_vfs_status fx_vfs_write(fx_vfs *vfs, const uint8_t *path, size_t len, const uint8_t *bytes, size_t size);
 FX_VFS_API fx_vfs_status fx_vfs_remove(fx_vfs *vfs, const uint8_t *path, size_t len);
 

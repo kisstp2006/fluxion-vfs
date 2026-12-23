@@ -175,6 +175,12 @@ static fx_vfs_status os_make_dir(const char *path) {
     return os_error();
 }
 
+/* What was written, on the disc itself. */
+static fx_vfs_status os_flush(os_file f) { return fsync(f.fd) == 0 ? FX_VFS_OK : os_error(); }
+
+/* from takes the place of to, which may be there or not. */
+static fx_vfs_status os_replace(const char *from, const char *to) { return rename(from, to) == 0 ? FX_VFS_OK : os_error(); }
+
 static fx_vfs_status os_delete(const char *path) { return unlink(path) == 0 ? FX_VFS_OK : os_error(); }
 
 typedef fx_vfs_status (*os_entry_fn)(void *context, const char *name, size_t len, bool directory);
