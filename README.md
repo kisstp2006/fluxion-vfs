@@ -355,6 +355,10 @@ zig build test-c3 -Dc3c=<c3c>   # the C3 module
 zig build test-managed         # the C# layer (.NET 10)
 ```
 
+On an x86-64 computer it is built for processors with AVX2 and FMA (x86-64-v3),
+whichever computer that is. `-Dcpu=` names another, `-Dcpu=native` its own; with
+`-Dtarget=` alone it is the plainest of that kind.
+
 ## Licence
 
 `MIT OR Apache-2.0`, at your option. See [LICENSE-MIT](LICENSE-MIT) and [LICENSE-APACHE](LICENSE-APACHE).
